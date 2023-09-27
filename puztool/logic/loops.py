@@ -2,53 +2,10 @@ import funcy as fy
 from .grids import as_shape, _mk_grid
 from .base import Solvable
 from .domain import IntDomain, BoolDomain
-from puztool.grids import DIRS
+from puztool.geom import DIRS, Point
 import typing as t
 import numpy as np
-import z3
-
-
-class Point(t.NamedTuple):
-    r: int
-    c: int
-
-    def is_in(self, shape):
-        rows, cols = as_shape(shape)
-        return 0 <= self.r < rows and 0 <= self.c < cols
-
-    def __getitem__(self, ds):
-        if not isinstance(ds, tuple):
-            ds = (ds,)
-        new = Point(*self)
-        for d in ds:
-            new += DIRS[d]
-        return new
-
-    def __getattr__(self, attr):
-        if attr in DIRS:
-            return self + DIRS[attr]
-
-    @staticmethod
-    def as_point(other):
-        if isinstance(other, Point):
-            return other
-        if isinstance(other, (np.ndarray, list, tuple)):
-            return Point(*other)
-        if isinstance(other, int):
-            return Point(other, other)
-        raise NotImplementedError()
-
-    def __add__(self, other):
-        other = self.as_point(other)
-        return Point(self.r + other.r, self.c + other.c)
-
-    def __sub__(self, other):
-        other = self.as_point(other)
-        return Point(self.r - other.r, self.c - other.c)
-
-    def __mul__(self, other):
-        other = self.as_point(other)
-        return Point(self.r * other.r, self.c * other.c)
+from z3 import z3
 
 
 class Edge(t.NamedTuple):

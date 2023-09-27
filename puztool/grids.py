@@ -186,8 +186,32 @@ def subrect(data, mask=None, pad=0, dirs='udlr'):
     some extra space will be left in. This will NOT add new rows if there isn't
     enough padding in a given direction.
 
-    dirs lets you limit which dirs we chop off - by default, it's all four
+    dirs lets you limit which dirs we chop off - by default, it's all four.
 
+    >>> a = np.zeros((4,4), int)
+    >>> a[1:3,1:3] = [[1, 2], [3, 4]]
+    >>> a
+    array([[0, 0, 0, 0],
+           [0, 1, 2, 0],
+           [0, 3, 4, 0],
+           [0, 0, 0, 0]])
+    >>> subrect(a)
+    array([[1, 2],
+           [3, 4]])
+    >>> subrect(a, dirs='ul')
+    array([[1, 2, 0],
+           [3, 4, 0],
+           [0, 0, 0]])
+    >>> subrect(a, dirs='dr')
+    array([[0, 0, 0],
+           [0, 1, 2],
+           [0, 3, 4]])
+    >>> subrect(a, dirs='uldr')
+    array([[1, 2],
+           [3, 4]])
+    >>> subrect(a, dirs='nsew')
+    array([[1, 2],
+           [3, 4]])
     '''
     dirs = set(dirs)
     nrows, ncols, *_ = data.shape
@@ -198,13 +222,13 @@ def subrect(data, mask=None, pad=0, dirs='udlr'):
         raise ValueError("Mask must be 2D")
     rm, rM = max(rows.min() - pad, 0), rows.max() + pad + 1
     cm, cM = max(cols.min() - pad, 0), cols.max() + pad + 1
-    if dirs & set('un'):
+    if not dirs & set('un'):
         rm = 0
-    if dirs & set('ds'):
+    if not dirs & set('ds'):
         rM = nrows
-    if dirs & set('lw'):
+    if not dirs & set('lw'):
         cm = 0
-    if dirs & set('re'):
+    if not dirs & set('re'):
         cM = ncols
     return data[rm:rM, cm:cM]
 
@@ -295,8 +319,8 @@ def iter_seqs(grid, len=(3, None), dirs=directions.all, wrap=False):
                 dr, dc = d.flat
                 items = list(grid[tuple(points)])
                 prov = (FromGrid(
-                    start=(row, col),
-                    end=(row + (i - 1) * dr, col + (i - 1) * dc)),)
+                    start=Point(row, col),
+                    end=Point(row + (i - 1) * dr, col + (i - 1) * dc)),)
                 yield Result(items, prov)
 
 

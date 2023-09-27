@@ -44,7 +44,7 @@ class Regions(Solvable):
     @fy.collecting
     def cons(self):
         for p in indices(self):
-
+            raise Exception()
         for r, c in np.ndindex(*self.shape):
             if self.complete:
                 pv = self.parents[r, v]

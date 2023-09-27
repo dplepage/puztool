@@ -1,3 +1,14 @@
+'''
+Tools for modeling a category grid logic puzzle.
+
+These tools are not tied to z3 (see cat_prob.py for a solver for these), but
+rather server just to model this kind of problem.
+
+A category grid logic puzzle, sometimes called a "Zebra Puzzle", is a logic
+puzzle where several relationships between objects are described and the solver
+must figure out how all the objects relate.
+'''
+
 from itertools import combinations as combos
 import re
 import typing as t

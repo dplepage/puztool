@@ -5,7 +5,7 @@ import attr
 import funcy as fn
 import numpy as np
 import pandas as pd
-import z3
+from z3 import z3
 
 from .cat_grid import CatGrid
 from .base import Solvable, Solution

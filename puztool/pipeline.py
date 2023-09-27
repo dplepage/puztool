@@ -268,6 +268,9 @@ class Pipeline:
             return result.execute()
         return result
 
+    def p(self, other):
+        return self.__or__(other)
+
     def all(self) -> "Pipeline":
         return self | as_list()
 

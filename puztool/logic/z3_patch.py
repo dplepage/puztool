@@ -1,6 +1,6 @@
 def apply():
     try:
-        import z3
+        from z3 import z3
     except ImportError:
         z3 = None
     else:

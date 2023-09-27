@@ -1,4 +1,4 @@
-'''Tools for parsing free text.
+r'''Tools for parsing free text.
 
 parse_grid, aliased to pg, tries to parse grids sensibly. It will look for
 comma-separated or tab-separated lines, then fall back on whitespace-separated
@@ -9,7 +9,72 @@ to numbers if every cell has a numberable string, and will truncate lines at
 
 parse_table, aliased to pt, tries to parse tabular data via pandas.read_table.
 
+pg assumes that every line is a new row of the table; it will try to guess what
+splitting method within each line makes the most sense. It will split by tabs
+if every line contains a tab, by commas if every line contains a comma, by
+whitespace if every line contains whitespace, and by character otherwise:
+
+>>> pg("a\tb c\td\nword1\tword2 word3\tword4")
+Separating by '\t'
+Array is 2 rows x 3 cols of type object
+array([['a', 'b c', 'd'],
+       ['word1', 'word2 word3', 'word4']], dtype=object)
+>>> pg("a\tb, c\td\nword1 word2, word3 word4")
+Separating by ', *'
+Array is 2 rows x 2 cols of type object
+array([['a\tb', 'c\td'],
+       ['word1 word2', 'word3 word4']], dtype=object)
+>>> pg("a b c d\nword1 word2 word3 word4")
+Separating by '\\W+'
+Array is 2 rows x 4 cols of type object
+array([['a', 'b', 'c', 'd'],
+       ['word1', 'word2', 'word3', 'word4']], dtype=object)
+>>> pg("abcd\nefgh")
+Separating by character
+Array is 2 rows x 4 cols of type object
+array([['a', 'b', 'c', 'd'],
+       ['e', 'f', 'g', 'h']], dtype=object)
+
+Since pg is extremely commonly used in interactive settings, it defaults to
+printing the shape of the array and the inferred split method and dtype; these
+can be suppressed with quiet=True:
+
+>>> pg("abcd\nefgh", quiet=True)
+array([['a', 'b', 'c', 'd'],
+       ['e', 'f', 'g', 'h']], dtype=object)
+
+For convenience when pasting, pg will strip leading and trailing blank lines as
+well as leading whitespace:
+
+>>> pg("""\t
+... \t\ta\tb\tc\td\t\t
+... \t\te\tf\tg\th\t\t
+... \t""", quiet=True)
+array([['a', 'b', 'c', 'd'],
+       ['e', 'f', 'g', 'h']], dtype=object)
+
+This can be turned off by explicitly setting 'strip' to any subset of 'udlr'
+or 'nsew', and only those directions specified will be stripped (this is the
+same as the `dirs` argument to `grids.subrect`):
+
+>>> pg("""\t
+... \t\ta\tb\tc\td\t\t
+... \t\te\tf\tg\th\t\t
+... \t""", quiet=True, strip='ul')
+array([['a', 'b', 'c', 'd', None, None],
+       ['e', 'f', 'g', 'h', None, None],
+       [None, None, None, None, None, None]], dtype=object)
+
+>>> pg("""\t
+... \t\ta\tb\tc\td\t\t
+... \t\te\tf\tg\th\t\t
+... \t""", quiet=True, strip='')
+array([[None, None, None, None, None, None, None, None],
+       [None, None, 'a', 'b', 'c', 'd', None, None],
+       [None, None, 'e', 'f', 'g', 'h', None, None],
+       [None, None, None, None, None, None, None, None]], dtype=object)
 '''
+
 import io
 import re
 import funcy as fn
@@ -23,14 +88,14 @@ def guess_splitter(lines):
     '''Make a guess for what regex will split these lines reasonably.'''
     if all('\t' in line for line in lines):
         return '\t'
-    elif all(',' in line for line in lines):
+    if all(',' in line for line in lines):
         return r', *'
     elif all(re.search(r'\W', line) for line in lines):
         return r'\W+'
     return None
 
 
-def parse_grid(data=None, sep=None, strip='udr', comment='#', empty='',
+def parse_grid(data=None, sep=None, strip='udlr', comment='#', empty='',
                ignore_blank=True, dtype=None, on_empty=None, quiet=False):
     msg = fn.identity if quiet else print
     if data is None:
@@ -51,7 +116,7 @@ def parse_grid(data=None, sep=None, strip='udr', comment='#', empty='',
     # Determine splitter and split lines into items
     if sep is None:
         sep = guess_splitter([line for line in lines if line])
-    if sep is not None and sep != '':
+    if sep:
         msg(f"Separating by {sep!r}")
         lines = [re.split(sep, line) for line in lines]
     else:
@@ -102,12 +167,12 @@ pt = parse_table
 pg = parse_grid
 
 pg.dots = fn.partial(pg, sep='', empty='.')
-
+pg.table = pt
 
 if __name__ == '__main__':
     # TODO proper tests
     def check(a, b):
-        pa = pg(a, dedent=True)
+        pa = pg(a, strip='udlr')
         if pa.shape != b.shape or not (pa == b).all():
             print("MISMATCH parsing:")
             print(a)

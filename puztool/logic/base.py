@@ -5,7 +5,7 @@ import attr
 import funcy as fy
 import numpy as np
 import pandas as pd
-import z3
+from z3 import z3
 from z3.z3util import get_vars
 
 

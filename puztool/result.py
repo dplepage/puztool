@@ -8,8 +8,7 @@ Basic idea:
 A Result is a pair of (value, provenance), where provenance is a list of
 ProvEntry objects indicating where this value came from.
 
-
-
+TODO: Why isn't a provenance a dict? Wouldn't that be easier?
 '''
 
 Provenance = t.Tuple["ProvEntry", ...]

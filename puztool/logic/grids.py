@@ -1,4 +1,4 @@
-import z3
+from z3 import z3
 import numpy as np
 import funcy as fn
 from ..grids import asdir

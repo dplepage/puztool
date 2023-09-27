@@ -56,12 +56,12 @@ def deletions(result):
 
 
 @item_mod
-def additions(result):
+def additions(result, chars=lowers):
     '''Return all strings generated from the input by adding one letter.'''
     result = Result.ensure(result)
     s = result.val
     for i in range(len(s) + 1):
-        for c in lowers:
+        for c in chars:
             yield result.extend(''.join(s[:i]) + c + ''.join(s[i:]))
 
 

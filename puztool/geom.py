@@ -1,4 +1,4 @@
-import math
+import numbers
 import typing as t
 import numpy as np
 import operator
@@ -15,8 +15,8 @@ Shapeable = t.Union[int, tuple[int, int], Indexable]
 
 
 class Point(t.NamedTuple):
-    r: int
-    c: int
+    r: numbers.Number
+    c: numbers.Number
 
     def is_in(self, shape):
         rows, cols = as_shape(shape)
@@ -36,7 +36,7 @@ class Point(t.NamedTuple):
             return other
         if isinstance(other, (np.ndarray, list, tuple)):
             return Point(*other)
-        if isinstance(other, int):
+        if isinstance(other, numbers.Number):
             return Point(other, other)
         raise NotImplementedError()
 
@@ -131,7 +131,7 @@ def parse_dirs(dirs):
     upper-right-to-lower-left, and lower-left-to-lower-right.
 
     >>> parse_dirs("r, u")
-    [Point(0, 1), array([-1,  0])]
+    [Point(0, 1), Point(-1, 0)]
     >>> np.array(parse_dirs(["diagonals", np.array([3,3])]))
     array([[-1, -1],
            [-1,  1],
@@ -147,7 +147,7 @@ def parse_dirs(dirs):
             choice = directions[d.lower()]
         else:
             choice = d
-        if isinstance(choice, (list, tuple)):
+        if isinstance(choice, (list, tuple)) and not isinstance(choice, Point):
             chosen.extend(choice)
         else:
             chosen.append(choice)

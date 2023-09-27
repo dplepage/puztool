@@ -24,6 +24,7 @@ import pandas as pd
 
 # Monkeypatch Counter to support flattening
 
+
 def uncount(counter, sort_key=None, sep=''):
     '''Flatten this counter.
 
@@ -39,14 +40,14 @@ def uncount(counter, sort_key=None, sep=''):
     '''
     pairs = list(counter.items())
     if sort_key:
-        pairs.sort(key = lambda p:p[0])
+        pairs.sort(key=lambda p: p[0])
     if sort_key == 'freq':
         pairs.sort(key=lambda p: -p[1])
     elif sort_key in ['alph', True]:
         pass
     elif sort_key:
         pairs.sort(key=sort_key)
-    return sep.join(x*y for (x,y) in pairs)
+    return sep.join(x * y for (x, y) in pairs)
 
 
 Counter.uncount = uncount
@@ -54,18 +55,21 @@ Counter.uncount = uncount
 # alias letter collections
 lowers = string.ascii_lowercase
 uppers = string.ascii_uppercase
-letters = lowers+uppers
+letters = lowers + uppers
 
 # make some vectorized helpers you can do them to arrays
 is_letter = np.vectorize(lambda s: s in letters)
 is_lower = np.vectorize(lambda s: s == s.lower())
 is_upper = np.vectorize(lambda s: s == s.upper())
 
+
 def normalize(s):
     '''Lowercase s and remove all non-alphabetic characters.'''
     return ''.join([c for c in s.lower() if c in lowers])
 
+
 norm_all = np.vectorize(normalize)
+
 
 def as_np(arr):
     '''Coerce a string, number, or list to a numpy array'''
@@ -78,13 +82,14 @@ def as_np(arr):
     else:
         return np.array(arr)
 
+
 def ident(arr):
     '''Guess which mode an object is in.'''
     arr = as_np(arr)
     if not np.issubdtype(arr.dtype, np.number):
         # Assume it's a string or object type of some sort
         try:
-            if not set(''.join(arr))-set('01'):
+            if not set(''.join(arr)) - set('01'):
                 return 'b'
         except:
             pass
@@ -93,6 +98,7 @@ def ident(arr):
         return 'i'
     # Assume it's a bunch of actual ordinals
     return 'o'
+
 
 def imod(arr):
     r'''Mod an array of alphabet indices to stay within the alphabet.
@@ -109,7 +115,8 @@ def imod(arr):
     'ucalegon'
 
     '''
-    return (np.array(arr)-1)%26 + 1
+    return (np.array(arr) - 1) % 26 + 1
+
 
 def as_(arr, which):
     '''Convert an object to alphabet, index, or ordinal mode.'''
@@ -123,30 +130,34 @@ def as_(arr, which):
         return as_b(arr)
     raise ValueError("Unrecognized type: {}".format(which))
 
+
 def as_a(arr):
     t = ident(arr)
     arr = as_np(arr)
     if t == 'a':
         return ''.join(arr)
     if t == 'b':
-        return as_a([int(s,2) for s in arr])
+        return as_a([int(s, 2) for s in arr])
     if t == 'i':
         ords = arr - 1 + ord('a')
-        ords[ords==ord('a')-1] = ord('.')
+        ords[ords == ord('a') - 1] = ord('.')
         return ''.join(map(chr, ords))
     if t == 'o':
         return ''.join(map(chr, arr))
     raise ValueError("Unidentifiable array?")
 
+
 def as_i(arr):
     a = as_a(arr)
-    nums = np.array(list(map(ord, a.lower()))) - ord('a')+1
+    nums = np.array(list(map(ord, a.lower()))) - ord('a') + 1
     nums[(nums > 26) | (nums < 1)] = 0
     return nums
+
 
 def as_o(arr):
     a = as_a(arr)
     return np.array(list(map(ord, a)))
+
 
 def as_b(arr):
     i = as_i(arr)
@@ -165,6 +176,7 @@ def lmasks(ords):
     lowermask = ords == ords.clip(ord('a'), ord('z'))
     return (uppermask | lowermask, uppermask, lowermask)
 
+
 def omod(ords, uppermask, lowermask):
     r'''Wrap uppercase/lowercase values to stay in their ordinal ranges.
 
@@ -182,9 +194,10 @@ def omod(ords, uppermask, lowermask):
     >>> as_a(omod(ords, upmask, lowmask)) # chars stay in alphabet
     'Byffi, qilfx!'
     '''
-    ords[uppermask] = (ords[uppermask]-ord('A'))%26+ord('A')
-    ords[lowermask] = (ords[lowermask]-ord('a'))%26+ord('a')
+    ords[uppermask] = (ords[uppermask] - ord('A')) % 26 + ord('A')
+    ords[lowermask] = (ords[lowermask] - ord('a')) % 26 + ord('a')
     return ords
+
 
 def shift(arr, i):
     '''Ceasar shift some data.
@@ -210,6 +223,7 @@ def shift(arr, i):
     ords = omod(ords, uppermask, lowermask)
     return as_(ords, t)
 
+
 def shiftdf(*words, in_=None):
     '''Given a set of words, return a dataframe of all caesar shifts of them.
 
@@ -225,12 +239,14 @@ def shiftdf(*words, in_=None):
             return x
     else:
         mod = shift
-    return pd.DataFrame([[mod(word,i) for word in words] for i in range(26)])
+    return pd.DataFrame([[mod(word, i) for word in words] for i in range(26)])
+
 
 def shifts(s):
     '''Yield all possible caesar shifts of s.'''
     for i in range(26):
         yield (i, shift(s, i))
+
 
 def show_shifts(s):
     '''Print all possible shifts of s.
@@ -242,6 +258,7 @@ def show_shifts(s):
     for (i, s2) in shifts(s):
         print('{:2} - {}'.format(i, s2))
 
+
 def unshift(c1, c2):
     '''Compute how much you'd need to shift c1 to get c2.
 
@@ -250,7 +267,7 @@ def unshift(c1, c2):
     If you pass in multicharacter strings, this'll just compute the unshift for
     the first one.
     '''
-    return (ord(c2[0])-ord(c1[0]))%26
+    return (ord(c2[0]) - ord(c1[0])) % 26
 
 
 def vigenere(arr, keyword):
@@ -275,10 +292,11 @@ def vigenere(arr, keyword):
     lets, caps, lows = lmasks(ords)
     n = len(ords[lets])
     # repeat keyword as many times as needed to match lengths
-    cipher = as_i(keyword*(1+n//len(keyword)))[:n]-1
+    cipher = as_i(keyword * (1 + n // len(keyword)))[:n] - 1
     ords[lets] += cipher
     ords = omod(ords, caps, lows)
     return as_(ords, t)
+
 
 def unvigenere(arr, keyword):
     '''Inverse of vigenere.
@@ -294,13 +312,26 @@ def unvigenere(arr, keyword):
     lets, caps, lows = lmasks(ords)
     n = len(ords[lets])
     # repeat keyword as many times as needed to match lengths
-    cipher = 27-as_i(keyword*(1+n//len(keyword)))[:n]
+    cipher = 27 - as_i(keyword * (1 + n // len(keyword)))[:n]
     ords[lets] += cipher
     ords = omod(ords, caps, lows)
     return as_(ords, t)
 
 
-class UnswappableError(ValueError): pass
+class UnswappableError(ValueError):
+    pass
+
+
+class Substitution(dict[int, int]):
+    def src(self):
+        return ''.join(chr(x) for x in self)
+
+    def tgt(self):
+        return ''.join(chr(x) for x in self.values)
+
+    def __str__(self):
+        return f'{self.src} -> {self.tgt}'
+
 
 def swap(a, b, c, alphabet=lowers):
     '''Exchange all occurences of characters in b with characters in c.
@@ -319,11 +350,13 @@ def swap(a, b, c, alphabet=lowers):
         ...
     puztool.text.UnswappableError: Conflict - b or a->g?
     '''
-    shift = getswap(b,c, alphabet=alphabet)
+    shift = getswap(b, c, alphabet=alphabet)
     return a.translate(str.maketrans(alphabet, shift))
+
 
 def _swap1(a, b, c):
     return a.translate(str.maketrans(b, c))
+
 
 def getswap(first, second, alphabet=lowers):
     '''Compute a substitution cipher that maps a to b.
@@ -359,21 +392,22 @@ def getswap(first, second, alphabet=lowers):
     # sanity check
     fwd = {}
     back = {}
-    for a,b in zip(first, second):
-        if fwd.get(a,b) != b:
+    for a, b in zip(first, second):
+        if fwd.get(a, b) != b:
             raise UnswappableError(
-                "Conflict - {}->{} or {}?".format(a,b,fwd[a]))
-        if back.get(b,a) != a:
+                "Conflict - {}->{} or {}?".format(a, b, fwd[a]))
+        if back.get(b, a) != a:
             raise UnswappableError(
-                "Conflict - {} or {}->{}?".format(a,back[b],b))
+                "Conflict - {} or {}->{}?".format(a, back[b], b))
         fwd[a] = b
         back[b] = a
     # Actually compute it
     record = alphabet
-    for a,b in zip(first, second):
+    for a, b in zip(first, second):
         a = _swap1(a, alphabet, record)
-        record = _swap1(record, a+b, b+a)
+        record = _swap1(record, a + b, b + a)
     return record
+
 
 def swappable(first, second):
     '''Returns True iff a substitution cipher could map first to second.
@@ -391,6 +425,66 @@ def swappable(first, second):
     except UnswappableError:
         return False
     return True
+
+
+class Subst:
+    '''Helper for when you're manually trying to solve a substitution cipher.
+    '''
+
+    def __init__(self, subst: str = None, alphabet: str=lowers):
+        if subst is None:
+            subst = alphabet
+        if len(subst) != len(alphabet):
+            raise ValueError(
+                "Subst and alphabet must have same length"
+                f" ({len(subst)} vs {len(alphabet)})")
+        self.alphabet = alphabet
+        self.subst = alphabet
+
+    def swap(self, first, second=None):
+        if second is None:
+            first, second = first
+        sw = getswap(first, second, alphabet=self.alphabet)
+        self.subst = swap(self.subst, self.alphabet,
+                          sw, alphabet=self.alphabet)
+
+    def p(self):
+        '''Print our current result'''
+        x = self.end
+        for c in self.fixed:
+            x = x.replace(c, c.upper())
+        print(x)
+
+    def h(self):
+        '''Print our current result as Jupyter-enabled HTML'''
+        from IPython.core.display import HTML
+        s = ''
+        for c in self.end:
+            if c in self.fixed:
+                s += f"<b>{c.upper()}</b>"
+            elif c == '\n':
+                s += '<br/>'
+            elif c == ' ':
+                s += '&nbsp;'
+            else:
+                s += f"<span style='color:gray'>{c}</span>"
+        return HTML(s)
+
+    def sf(self, **kw):
+        '''Swap-and-fix'''
+        for a, b in kw.items():
+            self.swap(a, b)
+            self.fix(b)
+
+    def sp(self, first, second=None):
+        self.swap(first, second)
+        self.p()
+
+    def fix(self, letters=None, **kw):
+        if letters:
+            self.fixed |= set(letters)
+        self.sf(**kw)
+
 
 class Swapper:
     '''Helper for when you're manually trying to solve a substitution cipher.
@@ -436,6 +530,7 @@ class Swapper:
     >>> s.p()
     A MAN, A ltAN, A eANAt: lANAMA
     '''
+
     def __init__(self, start, alphabet=lowers):
         self.start = start
         self.alphabet = alphabet
@@ -444,13 +539,13 @@ class Swapper:
 
     @property
     def end(self):
-        return swap(self.start, self.alphabet, self.subst)
+        return swap(self.start, self.alphabet, self.subst, alphabet=self.alphabet)
 
     def swap(self, first, second=None):
         if second is None:
             first, second = first
         conflict = set()
-        for a,b in zip(first, second):
+        for a, b in zip(first, second):
             if a == b:
                 continue
             if a in self.fixed:
@@ -460,7 +555,8 @@ class Swapper:
         if conflict:
             raise ValueError(f"Fixed chars: {conflict}")
         sw = getswap(first, second, alphabet=self.alphabet)
-        self.subst = swap(self.subst, self.alphabet, sw)
+        self.subst = swap(self.subst, self.alphabet,
+                          sw, alphabet=self.alphabet)
 
     def p(self):
         '''Print our current result'''
@@ -486,8 +582,8 @@ class Swapper:
 
     def sf(self, **kw):
         '''Swap-and-fix'''
-        for a,b in kw.items():
-            self.swap(a,b)
+        for a, b in kw.items():
+            self.swap(a, b)
             self.fix(b)
 
     def sp(self, first, second=None):
