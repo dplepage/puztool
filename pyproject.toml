@@ -1,0 +1,40 @@
+[build-system]
+requires = ["pdm-backend"]
+build-backend = "pdm.backend"
+
+
+[project]
+name = "puztool"
+version = "0.1.0"
+description = "Miscellaneous tools for puzzle creation & solving"
+authors = [
+    {name = "Daniel Lepage", email = "dplepage@gmail.com"},
+]
+dependencies = [
+    "pandas",
+    "requests",
+    "funcy",
+    "bs4",
+    "attrs",
+    "lxml",
+    "python-datamuse",
+    "z3-solver",
+    "pytest",
+    "pydantic>=2.12.4",
+    "jupyterlab>=4.4.10",
+    "imageio>=2.37.2",
+]
+requires-python = ">=3.14"
+readme = "README.md"
+license = {text = "MIT"}
+
+[tool.pdm]
+distribution = true
+
+[[tool.pdm.source]]
+url = "https://pypi.org/simple"
+verify_ssl = true
+name = "pypi"
+
+[dependency-groups]
+dev = []

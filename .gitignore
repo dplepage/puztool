@@ -10,3 +10,8 @@ puztool/data/*
 *.egg-info/
 .coverage
 htmlcov/
+.pdm-build
+.pdm-python
+.python-version
+.vscode
+*.code-workspace
