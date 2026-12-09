@@ -6,16 +6,24 @@ import numpy as np
 import operator
 
 
-class Indexable:
+@t.runtime_checkable
+class Indexable(t.Protocol):
     """Abstract base class for things with .shape that can be indexed by two-tuples.
 
     This includes numpy ndarrays but also various user-defined types.
     """
+
     shape: tuple[int, int]
 
     def __getitem__(self, p: object) -> object:
         pass
 
+
+# x = np.array([1,2,3])
+# def foo(s: Indexable) -> np.ndarray:
+#     return s[0, 0]
+
+# foo(x)
 
 """Things that can be converted to a (rows, cols) shape.
 
@@ -24,9 +32,10 @@ integer n is treated as shape (n, n).
 """
 Shapeable = t.Union[int, tuple[int, int], Indexable]
 
-class Point[T:(float,int)](t.NamedTuple):
-    '''A two-tuple of (row, column) that can be used to index into things.
-    
+
+class Point[T: (float, int)](t.NamedTuple):
+    """A two-tuple of (row, column) that can be used to index into things.
+
     This is preferable to e.g. using a numpy ndarray because indexing one
     ndarray by another has special meaning.
 
@@ -35,34 +44,35 @@ class Point[T:(float,int)](t.NamedTuple):
     Point(2, 3)
     >>> Point(0,0)['nw', 'ne']
     Point(-2, 1)
-    '''
+    """
+
     r: T
     c: T
 
     def is_in(self, bound1: Shapeable, bound2: Shapeable | None = None) -> bool:
-        '''Test if self is within some bounding box.
-        
+        """Test if self is within some bounding box.
+
         Like with normal indexing, lower bounds are inclusive and upper bounds exclusive.
         If only one bound is provided, the other is assumed to be (0,0).
-        
+
         >>> Point(3,3).is_in(Shape(5,5))
         True
         >>> Point(3,3).is_in(Shape(3,3))
         False
-        '''
+        """
         r1, c1 = as_shape(bound1)
         if bound2 is not None:
             r2, c2 = as_shape(bound2)
         else:
             r2, c2 = 0, 0
-        r1, r2 = min(r1,r2), max(r1,r2)
+        r1, r2 = min(r1, r2), max(r1, r2)
         c1, c2 = min(c1, c2), max(c1, c2)
         return r1 <= self.r < r2 and c1 <= self.c < c2
 
     def is_integral(self) -> bool:
         return float(self.r).is_integer() and float(self.c).is_integer()
 
-    def __getitem__(self, ds): # type: ignore
+    def __getitem__(self, ds):  # type: ignore
         if isinstance(ds, int):
             return tuple(self)[ds]
         if not isinstance(ds, tuple):
@@ -73,7 +83,7 @@ class Point[T:(float,int)](t.NamedTuple):
         return new
 
     @staticmethod
-    def as_point(other) -> Point[int|float]:
+    def as_point(other) -> Point[int | float]:
         if isinstance(other, Point):
             return other
         if isinstance(other, (np.ndarray, list, tuple)):
@@ -86,7 +96,7 @@ class Point[T:(float,int)](t.NamedTuple):
         return f"{type(self).__name__}({self.r}, {self.c})"
 
     def __neg__(self) -> t.Self:
-        return self * -1 # type: ignore (bcs __mul__ is added hackily later on)
+        return self * -1  # type: ignore (bcs __mul__ is added hackily later on)
 
     def __pos__(self) -> t.Self:
         return self
@@ -109,84 +119,76 @@ class Point[T:(float,int)](t.NamedTuple):
             raise ValueError(f"{self!r}.sqrt() is non-integral")
         return type(self)(r2, c2)
 
-# for key in [
-#     "add", "sub", "mul", "matmul", "truediv", "floordiv",
-#     "mod", "pow", "lshift", "rshift", "and", "xor", "or",
-# ]:
-#     fn = key if key not in ['and', 'or'] else f'{key}_'
-#     print(f'''
-#     def __{key}__(self, other):
-#         other = Point.as_point(other)
-#         return self.new(operator.{fn}(self.r, other.r), operator.{fn}(self.c, other.c))
+    # for key in [
+    #     "add", "sub", "mul", "matmul", "truediv", "floordiv",
+    #     "mod", "pow", "lshift", "rshift", "and", "xor", "or",
+    # ]:
+    #     fn = key if key not in ['and', 'or'] else f'{key}_'
+    #     print(f'''
+    #     def __{key}__(self, other):
+    #         other = Point.as_point(other)
+    #         return self.new(operator.{fn}(self.r, other.r), operator.{fn}(self.c, other.c))
 
-#     def __r{key}__(self, other):
-#         other = Point.as_point(other)
-#         return self.new(operator.{fn}(other.r, self.r), operator.{fn}(other.c, self.c))
-#     ''')
+    #     def __r{key}__(self, other):
+    #         other = Point.as_point(other)
+    #         return self.new(operator.{fn}(other.r, self.r), operator.{fn}(other.c, self.c))
+    #     ''')
 
-
-    def __add__(self, other)->Point[T]:
+    def __add__(self, other) -> Point[T]:
         other = Point.as_point(other)
-        return self.new(self.r + other.r, operator.add(self.c, other.c)) # type: ignore
+        return self.new(self.r + other.r, operator.add(self.c, other.c))  # type: ignore
 
     def __radd__(self, other):
         other = Point.as_point(other)
-        return self.new(operator.add(other.r, self.r), operator.add(other.c, self.c)) # type: ignore
-    
+        return self.new(operator.add(other.r, self.r), operator.add(other.c, self.c))  # type: ignore
 
     def __sub__(self, other):
         other = Point.as_point(other)
-        return self.new(operator.sub(self.r, other.r), operator.sub(self.c, other.c)) # type: ignore
+        return self.new(operator.sub(self.r, other.r), operator.sub(self.c, other.c))  # type: ignore
 
     def __rsub__(self, other):
         other = Point.as_point(other)
-        return self.new(operator.sub(other.r, self.r), operator.sub(other.c, self.c)) # type: ignore
-    
+        return self.new(operator.sub(other.r, self.r), operator.sub(other.c, self.c))  # type: ignore
 
     def __mul__(self, other):
         other = Point.as_point(other)
-        return self.new(operator.mul(self.r, other.r), operator.mul(self.c, other.c)) # type: ignore
+        return self.new(operator.mul(self.r, other.r), operator.mul(self.c, other.c))  # type: ignore
 
     def __rmul__(self, other):
         other = Point.as_point(other)
-        return self.new(operator.mul(other.r, self.r), operator.mul(other.c, self.c)) # type: ignore
-    
+        return self.new(operator.mul(other.r, self.r), operator.mul(other.c, self.c))  # type: ignore
 
     def __matmul__(self, other):
         other = Point.as_point(other)
-        return self.new(operator.matmul(self.r, other.r), operator.matmul(self.c, other.c)) # type: ignore
+        return self.new(operator.matmul(self.r, other.r), operator.matmul(self.c, other.c))  # type: ignore
 
     def __rmatmul__(self, other):
         other = Point.as_point(other)
-        return self.new(operator.matmul(other.r, self.r), operator.matmul(other.c, self.c)) # type: ignore
-    
+        return self.new(operator.matmul(other.r, self.r), operator.matmul(other.c, self.c))  # type: ignore
 
     def __truediv__(self, other):
         other = Point.as_point(other)
-        return self.new(operator.truediv(self.r, other.r), operator.truediv(self.c, other.c)) # type: ignore
+        return self.new(operator.truediv(self.r, other.r), operator.truediv(self.c, other.c))  # type: ignore
 
     def __rtruediv__(self, other):
         other = Point.as_point(other)
-        return self.new(operator.truediv(other.r, self.r), operator.truediv(other.c, self.c)) # type: ignore
-    
+        return self.new(operator.truediv(other.r, self.r), operator.truediv(other.c, self.c))  # type: ignore
 
     def __floordiv__(self, other):
         other = Point.as_point(other)
-        return self.new(operator.floordiv(self.r, other.r), operator.floordiv(self.c, other.c)) # type: ignore
+        return self.new(operator.floordiv(self.r, other.r), operator.floordiv(self.c, other.c))  # type: ignore
 
     def __rfloordiv__(self, other):
         other = Point.as_point(other)
-        return self.new(operator.floordiv(other.r, self.r), operator.floordiv(other.c, self.c)) # type: ignore
-    
+        return self.new(operator.floordiv(other.r, self.r), operator.floordiv(other.c, self.c))  # type: ignore
 
     def __mod__(self, other):
         other = Point.as_point(other)
-        return self.new(operator.mod(self.r, other.r), operator.mod(self.c, other.c)) # type: ignore
+        return self.new(operator.mod(self.r, other.r), operator.mod(self.c, other.c))  # type: ignore
 
     def __rmod__(self, other):
         other = Point.as_point(other)
-        return self.new(operator.mod(other.r, self.r), operator.mod(other.c, self.c)) # type: ignore
-    
+        return self.new(operator.mod(other.r, self.r), operator.mod(other.c, self.c))  # type: ignore
 
     def __pow__(self, other):
         other = Point.as_point(other)
@@ -195,25 +197,30 @@ class Point[T:(float,int)](t.NamedTuple):
     def __rpow__(self, other):
         other = Point.as_point(other)
         return self.new(operator.pow(other.r, self.r), operator.pow(other.c, self.c))
-    
 
     def __lshift__(self, other):
         other = Point.as_point(other)
-        return self.new(operator.lshift(self.r, other.r), operator.lshift(self.c, other.c))
+        return self.new(
+            operator.lshift(self.r, other.r), operator.lshift(self.c, other.c)
+        )
 
     def __rlshift__(self, other):
         other = Point.as_point(other)
-        return self.new(operator.lshift(other.r, self.r), operator.lshift(other.c, self.c))
-    
+        return self.new(
+            operator.lshift(other.r, self.r), operator.lshift(other.c, self.c)
+        )
 
     def __rshift__(self, other):
         other = Point.as_point(other)
-        return self.new(operator.rshift(self.r, other.r), operator.rshift(self.c, other.c))
+        return self.new(
+            operator.rshift(self.r, other.r), operator.rshift(self.c, other.c)
+        )
 
     def __rrshift__(self, other):
         other = Point.as_point(other)
-        return self.new(operator.rshift(other.r, self.r), operator.rshift(other.c, self.c))
-    
+        return self.new(
+            operator.rshift(other.r, self.r), operator.rshift(other.c, self.c)
+        )
 
     def __and__(self, other):
         other = Point.as_point(other)
@@ -222,7 +229,6 @@ class Point[T:(float,int)](t.NamedTuple):
     def __rand__(self, other):
         other = Point.as_point(other)
         return self.new(operator.and_(other.r, self.r), operator.and_(other.c, self.c))
-    
 
     def __xor__(self, other):
         other = Point.as_point(other)
@@ -231,7 +237,6 @@ class Point[T:(float,int)](t.NamedTuple):
     def __rxor__(self, other):
         other = Point.as_point(other)
         return self.new(operator.xor(other.r, self.r), operator.xor(other.c, self.c))
-    
 
     def __or__(self, other):
         other = Point.as_point(other)
@@ -240,7 +245,7 @@ class Point[T:(float,int)](t.NamedTuple):
     def __ror__(self, other):
         other = Point.as_point(other)
         return self.new(operator.or_(other.r, self.r), operator.or_(other.c, self.c))
-    
+
 
 class Shape(Point):
     def __str__(self) -> str:
@@ -257,7 +262,7 @@ def as_shape(shape: Shapeable) -> Shape:
 
 class Dir(Point[int]):
     def name(self) -> str:
-        if abs(self.r) not in [0,1] or abs(self.c) not in [0,1]:
+        if abs(self.r) not in [0, 1] or abs(self.c) not in [0, 1]:
             return ""
         ns = ["n", "", "s"][self.r + 1]
         ew = ["w", "", "e"][self.c + 1]
