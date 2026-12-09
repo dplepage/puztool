@@ -80,37 +80,46 @@ import re
 import funcy as fn
 import numpy as np
 import pandas as pd
-from pandas.io.clipboard import clipboard_get
+from pandas.io.clipboard import clipboard_get  # type: ignore
 from .grids import subrect
 
 
 def guess_splitter(lines):
-    '''Make a guess for what regex will split these lines reasonably.'''
-    if all('\t' in line for line in lines):
-        return '\t'
-    if all(',' in line for line in lines):
-        return r', *'
-    elif all(re.search(r'\W', line) for line in lines):
-        return r'\W+'
+    """Make a guess for what regex will split these lines reasonably."""
+    if all("\t" in line for line in lines):
+        return "\t"
+    if all("," in line for line in lines):
+        return r", *"
+    elif all(re.search(r"\W", line) for line in lines):
+        return r"\W+"
     return None
 
 
-def parse_grid(data=None, sep=None, strip='udlr', comment='#', empty='',
-               ignore_blank=True, dtype=None, on_empty=None, quiet=False):
+def parse_grid(
+    data=None,
+    sep=None,
+    strip="udlr",
+    comment="#",
+    empty="",
+    ignore_blank=True,
+    dtype=None,
+    on_empty=None,
+    quiet=False,
+):
     msg = fn.identity if quiet else print
     if data is None:
         data = clipboard_get()
     lines = data.splitlines()
     # Strip leading blank line (generally from pasting something into triple
     # quotes)
-    if lines and lines[0] == '':
+    if lines and lines[0] == "":
         lines = lines[1:]
     if not lines:
         msg("No data to parse.")
         return np.empty((0, 0), dtype=dtype)
     # Strip comments and blank lines
     if comment:
-        lines = [re.sub(comment + '.*$', '', line) for line in lines]
+        lines = [re.sub(comment + ".*$", "", line) for line in lines]
     if ignore_blank:
         lines = [line for line in lines if line]
     # Determine splitter and split lines into items
@@ -127,81 +136,102 @@ def parse_grid(data=None, sep=None, strip='udlr', comment='#', empty='',
     width = max(lens)
     for line in lines:
         if len(line) < width:
-            line.extend([''] * (width - len(line)))
-    grid = np.array(lines, dtype=str)
-    grid[grid == empty] = ''
+            line.extend([""] * (width - len(line)))
+    grid = np.array(lines, dtype=object)
+    # replace all <empty> values with '' (a missing entry is already empty)
+    grid[grid == empty] = ""
     if strip:
         grid = subrect(grid, dirs=strip)
     # Determine dtype
     if dtype is None:
         dtype = object
-        if all(re.match(r'^\d+$', d) for d in grid.flat if d):
+        if all(re.match(r"^\d+$", d) for d in grid.flat if d):
             dtype = int
-        elif all(re.match(r'^\d+\.?\d*$', d) for d in grid.flat if d):
+        elif all(re.match(r"^\d+\.?\d*$", d) for d in grid.flat if d):
             dtype = float
     # xform coerces items to type
     if dtype is object:
-        xform = lambda x: x if x != empty else None
+        xform = lambda x: (
+            (str(x) if isinstance(x, np.str_) else x) if x != "" else on_empty
+        )
     else:
         xform = fn.iffy(dtype, default=on_empty)
-        dtype = object if '' in grid.flat and on_empty is None else dtype
+        dtype = object if "" in grid.flat and on_empty is None else dtype
     h, w = grid.shape
-    result = np.array([[xform(val) for val in line]
-                       for line in grid], dtype=dtype)
+    result = np.array([[xform(val) for val in line] for line in grid], dtype=dtype)
     msg(f"Array is {h} rows x {w} cols of type {result.dtype}")
     return result
 
 
-def parse_table(table=None, sep=r'\s+', header=None, conv=None, **kw):
+def parse_table(table=None, sep=r"\s+", header=None, conv=None, **kw):
     if table is None:
         table = clipboard_get()
     if isinstance(table, str):
         table = io.StringIO(table)
     if conv is not None:
-        kw['converters'] = dict(enumerate(conv))
-    kw.setdefault("comment", '#')
+        kw["converters"] = dict(enumerate(conv))
+    kw.setdefault("comment", "#")
     return pd.read_table(table, sep=sep, header=header, **kw)
 
 
 pt = parse_table
-pg = parse_grid
 
-pg.dots = fn.partial(pg, sep='', empty='.')
-pg.table = pt
 
-if __name__ == '__main__':
-    # TODO proper tests
-    def check(a, b):
-        pa = pg(a, strip='udlr')
-        if pa.shape != b.shape or not (pa == b).all():
-            print("MISMATCH parsing:")
-            print(a)
-            print("EXPECTED:")
-            print(b)
-            print("GOT:")
-            print(pa)
+class pg:
+    """Alias for parse_grid, with some convenience methods."""
 
-    check("1 2 3 4 5", np.array([[1, 2, 3, 4, 5]]))
-    check("1 2 3 4 5a", np.array([['1', '2', '3', '4', '5a']]))
-    check('''
+    dots = fn.partial(parse_grid, sep="", empty=".")
+    table = parse_table
+
+    def __new__(cls, *args, **kw):
+        return parse_grid(*args, **kw)
+
+
+def test_parse_grid():
+    """Test parse_grid with some simple examples."""
+    np.testing.assert_array_equal(pg("1 2 3 4 5"), np.array([[1, 2, 3, 4, 5]]))
+    np.testing.assert_array_equal(
+        pg("1 2 3 4 5a"), np.array([["1", "2", "3", "4", "5a"]])
+    )
+    np.testing.assert_array_equal(
+        pg("""
     1 2 3 4 5 6
     7 8 9 10 11 12
     13 14 15 16 17 18
-    ''', np.arange(18).reshape(3, 6) + 1)
-    check('''
+    """),
+        np.arange(18).reshape(3, 6) + 1,
+    )
+    np.testing.assert_array_equal(
+        pg("""
     a b c d e
     f g h i j
-    ''', np.array([['a', 'b', 'c', 'd', 'e'], ['f', 'g', 'h', 'i', 'j']]))
-    check('''
-    aa b c d e
-    f g h i j
-    ''', np.array([['aa', 'b', 'c', 'd', 'e'], ['f', 'g', 'h', 'i', 'j']]))
-    check('''
+    """),
+        np.array([["a", "b", "c", "d", "e"], ["f", "g", "h", "i", "j"]]),
+    )
+    np.testing.assert_array_equal(
+        pg("""
     a a b c d e
     f g h i j
-    ''', np.array(['a', 'a', 'b', 'c', 'd', 'e'],
-                  ['f', 'g', 'h', 'i', 'j', '']))
-    check('''
+    """),
+        np.array([["a", "a", "b", "c", "d", "e"], ["f", "g", "h", "i", "j", None]]),
+    )
+    np.testing.assert_array_equal(
+        pg("""
     1 2 3, 4 5 6
     7 8 9, 10 11 12
-    ''', np.array([['1 2 3', '4 5 6'], ['7 8 9', '10 11 12']]))
+    """),
+        np.arange(12).reshape(2, 6) + 1,
+    )
+    np.testing.assert_array_equal(
+        pg("""
+    1 2
+    3 4 5 6
+    """),
+        np.array([[1, 2, None, None], [3, 4, 5, 6]]),
+    )
+
+
+if __name__ == "__main__":
+    import doctest
+
+    doctest.testmod()

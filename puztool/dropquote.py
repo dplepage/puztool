@@ -1,13 +1,14 @@
-'''A tool for helping with drop quotes.
+"""A tool for helping with drop quotes.
 
 This is mainly intended for use within a jupyter notebook.
 
-'''
+"""
+
 import numpy as np
 
-from .text import letters
-from .misc import smoosh
+from .text import letters, smoosh
 from .words import lists
+
 
 class Segment:
     def __init__(self, start, end, key, word=None):
@@ -30,17 +31,18 @@ class Segment:
         return self.end - self.start
 
     def __repr__(self):
-        return f'Segment({self.start!r}, {self.end!r}, {self.key!r}, {self._word!r})'
+        return f"Segment({self.start!r}, {self.end!r}, {self.key!r}, {self._word!r})"
+
 
 def make_segs(s):
-    keys = iter('0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz')
+    keys = iter("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz")
     segs = {}
     seg = None
     for i, c in enumerate(s):
-        if c != '?':
+        if c != "?":
             if seg is not None:
                 k = next(keys)
-                segs[k]=Segment(seg, i, k)
+                segs[k] = Segment(seg, i, k)
                 seg = None
             continue
         if seg is None:
@@ -66,17 +68,17 @@ class DropQuoteBank:
         if x.shape[1] == 0:
             print("<bank empty>")
             return
-        x[:] = ' '
-        for i,c in enumerate(self.columns):
-            x[i, :len(c)] = sorted(c)
-        print('\n'.join(smoosh(x[:,::-1].T)))
+        x[:] = " "
+        for i, c in enumerate(self.columns):
+            x[i, : len(c)] = sorted(c)
+        print("\n".join(smoosh(x[:, ::-1].T)))
 
     def update_sets(self):
         self.sets = [set(c) for c in self.columns]
 
     def query(self, start, end):
-        start = start%self.width
-        end = end%self.width
+        start = start % self.width
+        end = end % self.width
         if start < end:
             sets = self.sets[start:end]
         else:
@@ -84,15 +86,15 @@ class DropQuoteBank:
         return list(self.wordlist.search(sets))
 
     def remove(self, start, value):
-        start = start%self.width
-        end = (start + len(value))%self.width
+        start = start % self.width
+        end = (start + len(value)) % self.width
         if start < end:
             cols = self.columns[start:end]
         else:
             cols = self.columns[start:] + self.columns[:end]
         pairs = list(zip(cols, value))
         if not all((c not in letters or c in col) for (col, c) in pairs):
-            s = '{}:{}'.format(start, end)
+            s = "{}:{}".format(start, end)
             raise ValueError("Not in {}: {}".format(s, value))
         for col, v in zip(cols, value):
             if v in letters:
@@ -100,8 +102,8 @@ class DropQuoteBank:
         self.update_sets()
 
     def add(self, start, value):
-        start = start%self.width
-        end = (start + len(value))%self.width
+        start = start % self.width
+        end = (start + len(value)) % self.width
         if start < end:
             cols = self.columns[start:end]
         else:
@@ -128,25 +130,25 @@ class DropQuoteBank:
 class DropQuote:
     def __init__(self, columns, gridstr, wordlist=lists.default):
         self.bank = DropQuoteBank(columns, wordlist)
-        self.segs = make_segs(gridstr.replace('\n', ''))
+        self.segs = make_segs(gridstr.replace("\n", ""))
         self.width = self.bank.width
-        self.height = int(np.ceil(len(gridstr)/self.width))
+        self.height = int(np.ceil(len(gridstr) / self.width))
 
     def p(self):
         self.bank.p()
-        print('-'*self.width)
-        gstr = list(' '*self.height*self.width)
+        print("-" * self.width)
+        gstr = list(" " * self.height * self.width)
         for key, seg in self.segs.items():
             if seg.word:
-                gstr[seg.start:seg.end] = seg.word
+                gstr[seg.start : seg.end] = seg.word
             else:
-                gstr[seg.start:seg.end] = key*len(seg)
+                gstr[seg.start : seg.end] = key * len(seg)
         for i in range(0, len(gstr), self.width):
-            print(''.join(gstr[i:i+self.width]))
+            print("".join(gstr[i : i + self.width]))
 
     def message(self):
-        words = [seg.word or key*len(seg) for key, seg in self.segs.items()]
-        return ' '.join(words)
+        words = [seg.word or key * len(seg) for key, seg in self.segs.items()]
+        return " ".join(words)
 
     def get_seg(self, key):
         return self.segs[str(key)]
@@ -173,17 +175,17 @@ class DropQuote:
             n = len(options)
             if n > 6:
                 options = options[:5]
-            s = ', '.join(options)
+            s = ", ".join(options)
             if n > 6:
-                print(f'{key} -> {s} ({n-5} more)')
+                print(f"{key} -> {s} ({n-5} more)")
             else:
-                print(f'{key} -> {s}')
+                print(f"{key} -> {s}")
 
     def __getitem__(self, key):
         seg = self.get_seg(key)
         if seg.word:
             return [seg.word]
-        return self.bank[seg.start:seg.end]
+        return self.bank[seg.start : seg.end]
 
     def __setitem__(self, key, word):
         seg = self.get_seg(key)
