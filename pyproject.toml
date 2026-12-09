@@ -23,6 +23,7 @@ dependencies = [
     "pydantic>=2.12.4",
     "jupyterlab>=4.4.10",
     "imageio>=2.37.2",
+    "pyperclipimg>=0.2.0",
 ]
 requires-python = ">=3.14"
 readme = "README.md"
