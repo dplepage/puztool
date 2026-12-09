@@ -3,22 +3,20 @@ import time
 import typing as t
 
 from .pipeline import modifier, item_mod
-from .result import val, Result
+from .result import val, Result, ResultOr, ResultStream
 from .text import lowers, shifts
 
-
-class _Auto:
-    pass
+T = t.TypeVar("T")
 
 
 @modifier
-def vals(seq):
+def vals(seq:ResultStream):
     return (val(x) for x in seq)
 
 
 @modifier
 def res(seq):
-    return (Result(x) for x in seq)
+    return (Result.ensure(x) for x in seq)
 
 
 @modifier
@@ -35,28 +33,30 @@ def printing(seq, prov=False):
 def info(seq, progress=True):
     start = time.process_time()
     c = 0
+    try:
+        nitems = str(len(seq))
+    except TypeError:
+        nitems = "???"
     for item in seq:
         c += 1
         if progress:
-            if c == 1:
-                print("\r1 item... ", end='')
-            else:
-                print(f"\r{c} items... ", end='')
+            print(f"\r{c}/{nitems} items... ", end='')
         yield item
     end = time.process_time()
     print(f"\r{c} items in {end-start:.2}s".format(c, end - start))
 
 
 @item_mod
-def deletions(result):
+def deletions(result:str | Result[str]):
     '''Return all strings generated from the input by removing one letter.'''
+    result = Result.ensure(result)
     s = result.val
     for i in range(len(s)):
         yield result.extend(''.join(s[:i]) + ''.join(s[i + 1:]))
 
 
 @item_mod
-def additions(result, chars=lowers):
+def additions(result:str | Result[str], chars=lowers):
     '''Return all strings generated from the input by adding one letter.'''
     result = Result.ensure(result)
     s = result.val
@@ -66,15 +66,17 @@ def additions(result, chars=lowers):
 
 
 @item_mod
-def perms(result):
+def perms(result:str | Result[str]):
     '''Return all strings generated from the input by transposition.'''
+    result = Result.ensure(result)
     for p in itertools.permutations(result.val):
         yield result.extend(''.join(p))
 
 
 @item_mod
-def substrings(result):
+def substrings(result:str | Result[str]):
     '''Return all strings generated from the input by transposition.'''
+    result = Result.ensure(result)
     for i in range(len(result.val)):
         for j in range(i + 1, len(result.val) + 1):
             yield result.extend(result.val[i:j])
@@ -97,7 +99,7 @@ def caesars(result):
 
 
 @modifier
-def in_(items, seq):
+def in_(items:t.Container[T], seq:t.Iterable[t.Any]):
     '''Modifier that filters out words not in a set.
 
     Useful with word lists.

@@ -1,4 +1,4 @@
-'''
+"""
 A collection of tools for pipelining operations on iterables
 
 The main type is Pipeline, which represents a flow of data from a source
@@ -48,12 +48,14 @@ be mixed and matched:
 >>> x = (lambda s:s[:3]) | alph() | P.all()
 >>> ['food', 'bart'] | x
 [('foo', 'oo'), ('bar', 'a')]
-'''
+"""
 
 import abc
 import typing as t
 import itertools
 import attr
+from attrs import define, field
+import functools
 import funcy as fy
 import pandas as pd
 
@@ -61,7 +63,7 @@ from .result import Result, val
 
 
 def lift(fn):
-    '''Converts a function from item->item or item->seq to seq->seq
+    """Converts a function from item->item or item->seq to seq->seq
 
     This is basically monadic lifting for the sequence monad, if that means
     anything to you.
@@ -86,7 +88,8 @@ def lift(fn):
     >>> def repeat_list(x): return [x, x, x]
     >>> list(lift(repeat_list)([1, 2, 3]))
     [[1, 1, 1], [2, 2, 2], [3, 3, 3]]
-    '''
+    """
+    @functools.wraps(fn)
     def newfn(seq):
         for item in seq:
             result = fn(item)
@@ -94,12 +97,13 @@ def lift(fn):
                 yield from result
             else:
                 yield result
+
     return newfn
 
 
-@attr.s(frozen=True)
-class Pipeline:
-    '''A Pipeline represents a flow of data from a source to a terminus.
+@define(frozen=True)
+class Pipeline():
+    """A Pipeline represents a flow of data from a source to a terminus.
 
     A complete pipeline has a source, which is a callable that returns an
     iterable, a series of modifiers, each of which takes an iterable and
@@ -153,13 +157,13 @@ class Pipeline:
     >>> [1, 2] | addtwo | p3
     [3, 4]
 
-    Note that while the smart piping can be useful, it obvious only works if at
-    least one item in a given pipe pair is
+    Note that while the smart piping can be useful, it obviously only works if
+    at least one item in a given pipe pair is a Pipeline - if you just pipe a
+    list to a function you'll get an error.
+    """
 
-    '''
     _src: t.Callable[[], t.Iterable] = attr.ib(default=None)
-    _mods: t.Tuple[t.Callable[[t.Iterable],
-                              t.Iterable], ...] = attr.ib(factory=tuple)
+    _mods: t.Tuple[t.Callable[[t.Iterable], t.Iterable], ...] = attr.ib(factory=tuple)
     _term: t.Callable[[t.Iterable], t.Any] = attr.ib(default=None)
 
     def set_src(self, src):
@@ -177,30 +181,6 @@ class Pipeline:
 
     def mod_right(self, mod):
         return attr.evolve(self, _mods=self._mods + (mod,))
-
-    @classmethod
-    def from_src(cls, src):
-        if not callable(src):
-            return cls(src=lambda: src)
-        return cls(src=src)
-
-    @classmethod
-    def from_src_fn(cls, fn):
-        def newfn(*a, **kw):
-            return cls(src=fn(*a, **kw))
-        return newfn
-
-    @classmethod
-    def from_mod(cls, mod):
-        return cls(mods=(mod,))
-
-    @classmethod
-    def from_item_mod(cls, mod):
-        return cls(mods=(lift(mod),))
-
-    @classmethod
-    def from_term(cls, term):
-        return cls(term=term)
 
     def execute(self, debug=False):
         if not self._src:
@@ -227,7 +207,9 @@ class Pipeline:
 
     def __str__(self):
         steps = (self._src,) + self._mods + (self._term,)
-        return " -> ".join(str(s) for s in steps)
+        def name(s):
+            return getattr(s, '__name__', str(s))
+        return " -> ".join(name(s) for s in steps)
 
     @property
     def complete(self) -> bool:
@@ -237,10 +219,10 @@ class Pipeline:
     def as_pipeline(cls, other):
         if isinstance(other, Pipeline):
             return other
-        if hasattr(other, '_as_pipeline'):
+        if hasattr(other, "_as_pipeline"):
             return other._as_pipeline()
         if isinstance(other, t.Callable):
-            return Pipeline.from_item_mod(other)
+            return from_item_mod(other)
         return Pipeline(src=lambda: other)
 
     def pipe_to(self, other):
@@ -249,9 +231,7 @@ class Pipeline:
             raise ValueError("Can't pipe to src")
         if self._term:
             raise ValueError("Can't pipe out of term")
-        return Pipeline(src=self._src,
-                        mods=self._mods + other._mods,
-                        term=other._term)
+        return Pipeline(src=self._src, mods=self._mods + other._mods, term=other._term)
 
     def pipe_from(self, other):
         return Pipeline.as_pipeline(other).pipe_to(self)
@@ -271,33 +251,60 @@ class Pipeline:
     def p(self, other):
         return self.__or__(other)
 
-    def all(self) -> "Pipeline":
-        return self | as_list()
+    def all(self, limit: int = None) -> "Pipeline":
+        pipe = self
+        if limit is not None:
+            pipe = pipe | P.limit(limit)
+        return pipe | as_list()
 
     def df(self, unpack=None, columns=None) -> pd.DataFrame:
         return self | as_df(unpack=unpack, columns=columns)
 
 
+def from_src(src):
+    if not callable(src):
+        return Pipeline(src=lambda: src)
+    return Pipeline(src=src)
+
+def from_src_fn(fn):
+    @functools.wraps(fn)
+    def newfn(*a, **kw):
+        return Pipeline(src=fn(*a, **kw))
+    return newfn
+
+def from_mod(mod):
+    return Pipeline(mods=(mod,))
+
+def from_item_mod(mod):
+    return Pipeline(mods=(lift(mod),))
+
+def from_term(term):
+    return Pipeline(term=term)
+
+@attr.s(frozen=True)
+class PipelineFactory:
+    fn: callable = attr.ib()
+
+    def __call__(self, *a, **kw):
+        return self.fn(*a, **kw)
+
 def source(fn_or_iterable):
     if callable(fn_or_iterable):
-        return lambda *a, **kw: \
-            Pipeline.from_src(lambda: fn_or_iterable(*a, **kw))
-    return Pipeline.from_src(lambda: fn_or_iterable)
-
+        return PipelineFactory(lambda *a, **kw: from_src(lambda: fn_or_iterable(*a, **kw)))
+    return from_src(lambda: fn_or_iterable)
 
 def terminal(fn):
-    return lambda *a, **kw: \
-        Pipeline.from_term(lambda seq: fn(*a, **kw, seq=seq))
+    '''Turn a fn that accepts a kwarg `seq` into a terminal.'''
+    return PipelineFactory(lambda *a, **kw: from_term(lambda seq: fn(*a, **kw, seq=seq)))
 
 
 def modifier(fn):
-    return lambda *a, **kw: \
-        Pipeline.from_mod(lambda seq: fn(*a, **kw, seq=seq))
+    '''Turn a fn that accepts a kwarg `seq` and returns a generator into a modifier.'''
+    return PipelineFactory(lambda *a, **kw: from_mod(lambda seq: fn(*a, **kw, seq=seq)))
 
 
 def item_mod(fn):
-    return lambda *a, **kw: \
-        Pipeline.from_item_mod(lambda item: fn(item, *a, **kw))
+    return PipelineFactory(lambda *a, **kw: from_item_mod(lambda item: fn(item, *a, **kw)))
 
 
 class Pipeable(abc.ABC):
@@ -312,13 +319,14 @@ class Pipeable(abc.ABC):
 
 
 class Source(Pipeable):
-    '''Abstract base class to make anything a Source'''
+    """Abstract base class to make anything a Source"""
+
     @abc.abstractmethod
     def _generate(self) -> t.Iterable:
         raise NotImplementedError()
 
     def _as_pipeline(self) -> "Pipeline":
-        return Pipeline.from_src(self._generate)
+        return from_src(self._generate)
 
 
 class Terminus(Pipeable):
@@ -327,7 +335,7 @@ class Terminus(Pipeable):
         raise NotImplementedError()
 
     def _as_pipeline(self) -> "Pipeline":
-        return Pipeline.from_term(self._consume)
+        return from_term(self._consume)
 
 
 class Modifier(Pipeable):
@@ -336,7 +344,7 @@ class Modifier(Pipeable):
         raise NotImplementedError()
 
     def _as_pipeline(self) -> "Pipeline":
-        return Pipeline.from_mod(self._process)
+        return from_mod(self._process)
 
 
 @terminal
@@ -351,12 +359,12 @@ def as_list(seq):
 
 @terminal
 def as_df(seq, unpack=None, columns=None):
-    '''Unpack a sequence into a pandas DataFrame.
+    """Unpack a sequence into a pandas DataFrame.
 
     The type of the first item will be used to determine how to unpack items;
     by default, Result objects are unpacked with their provenances going into
     columns.
-    '''
+    """
     try:
         fst = next(iter(seq))
     except StopIteration:
@@ -365,7 +373,7 @@ def as_df(seq, unpack=None, columns=None):
         if isinstance(fst, Result):
             unpack = True
     if unpack is True and columns is None:
-        columns = ['value'] + [f'prov{i}' for i in range(len(fst.provenance))]
+        columns = ["value"] + [f"prov{i}" for i in range(len(fst.provenance))]
     seq = itertools.chain([fst], seq)
     if unpack:
         if isinstance(fst, (list, tuple)):
@@ -382,7 +390,7 @@ def staticmod(fn):
 
 
 def as_join(join: t.Union[str, t.Callable]) -> t.Callable:
-    '''Make a join function from a string or function.
+    """Make a join function from a string or function.
 
     This is a convenience for functions that take a 'join' function. If the
     input is a function, it's passed through unchanged:
@@ -396,14 +404,14 @@ def as_join(join: t.Union[str, t.Callable]) -> t.Callable:
     >>> j2 = as_join(' ')
     >>> j2('abc')
     'a b c'
-    '''
+    """
     if isinstance(join, str):
         return join.join
     return join
 
 
 class PipelineHelper(Pipeline):
-    '''Helper class for a bunch of common pipeline filters and terminals.
+    """Helper class for a bunch of common pipeline filters and terminals.
 
     >>> P = PipelineHelper()
     >>> range(3) |  P.first()
@@ -426,7 +434,8 @@ class PipelineHelper(Pipeline):
 
     >>> ['foo', 'fool', 'football', 'open'] | P.remove("oo.").all()
     ['foo', 'open']
-    '''
+    """
+
     @staticmethod
     @terminal
     def first(seq):
@@ -434,7 +443,7 @@ class PipelineHelper(Pipeline):
 
     @staticmethod
     @terminal
-    def join(join='', *, seq):
+    def join(join="", *, seq):
         return as_join(join)(seq)
 
     @staticmod
@@ -457,13 +466,12 @@ class PipelineHelper(Pipeline):
         if join is None:
             yield from fy.chunks(n, seq)
         else:
-            if isinstance(join, str):
-                join = join.join
+            join = as_join(join)
             for item in fy.chunks(n, seq):
                 yield join(item)
 
     @staticmod
-    def split(sep=' ', *, seq):
+    def split(sep=" ", *, seq):
         for item in seq:
             r = Result.ensure(item)
             for i, piece in enumerate(val(r).split(sep)):
@@ -472,7 +480,37 @@ class PipelineHelper(Pipeline):
     @staticmod
     def parallel(*mods, seq):
         iters = itertools.tee(seq, len(mods))
-        yield from fy.interleave(*[(i | m) for (m, i) in zip(mods, iters)])
+        yield from fy.interleave(*[(i | P | m) for (m, i) in zip(mods, iters)])
 
 
 P = PipelineHelper()
+
+
+from .result import ResultStream, FromFn, T, val
+
+
+def result_mod(fn: t.Callable[..., t.Iterable[T]])->t.Callable:
+    def wrapper(*a, **kw):
+        curry = lambda item: fn(item, *a, **kw)
+
+        @functools.wraps(fn)
+        def newfn(result: Result[T]):
+            result = Result.ensure(result)
+            for i, response in enumerate(curry(result.val)):
+                yield result.extend(response, FromFn(fn, a, kw, i))
+
+        return from_item_mod(newfn)
+
+    return wrapper
+
+
+if __name__ == "__main__":
+
+    @result_mod
+    def foo(s: str):
+        for i in range(len(s) - 1):
+            yield s[:i] + "aka" + s[i + 1 :]
+
+    x = (P | foo() | P.df())
+    x = x.set_src(lambda:['foo', 'bar'])
+    print(x.execute())
