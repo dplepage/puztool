@@ -52,8 +52,9 @@ class CharEnc(Coder):
     dtype = str
 
     def encode(self, text):
-        enc = [self.enc1(c) for c in text]
-        return np.array([e for e in enc if e is not None])
+        return np.vectorize(self.enc1)(text)
+        # enc = [self.enc1(c) for c in text]
+        # return np.array([e for e in enc if e is not None])
 
     def decode(self, data):
         return ''.join([self.dec1(c) for c in data])

@@ -173,6 +173,26 @@ def asdir(mat, edge):
 
 
 def fall(mat, row, d='l', empty=''):
+    '''Slide each value in a row or col of mat in the given direction.
+    >>> m = np.array((['a','b','.'], ['.','.','c'], ['d', '.', '.'], ['e', 'f', '.']))
+    >>> print(m)
+    [['a' 'b' '.']
+     ['.' '.' 'c']
+     ['d' '.' '.']
+     ['e' 'f' '.']]
+    >>> fall(m, 1, 'd', empty='.') # drop everything in column 1 downwards
+    >>> print(m)
+    [['a' '.' '.']
+     ['.' '.' 'c']
+     ['d' 'b' '.']
+     ['e' 'f' '.']]
+    >>> fall(m, 3, 'r', empty='.') # drop everything in row 3 rightwards
+    >>> print(m)
+    [['a' '.' '.']
+     ['.' '.' 'c']
+     ['d' 'b' '.']
+     ['.' 'e' 'f']]
+    '''
     target = asdir(mat, d)
     w = target.shape[1]
     items = [item for item in target[row, :] if item != empty]
@@ -240,7 +260,7 @@ class FromGrid(ProvEntry):
     end: Point
 
     def __str__(self):
-        return f"{self.start}->{self.end}"
+        return f"({self.start.r},{self.start.c})->({self.end.r},{self.end.c})"
 
     def __iter__(self):
         yield from (self.start, self.end)
@@ -318,14 +338,14 @@ def iter_seqs(grid, len=(3, None), dirs=directions.all, wrap=False):
                         break
                 dr, dc = d.flat
                 items = list(grid[tuple(points)])
-                prov = (FromGrid(
+                prov = FromGrid(
                     start=Point(row, col),
-                    end=Point(row + (i - 1) * dr, col + (i - 1) * dc)),)
-                yield Result(items, prov)
+                    end=Point(row + (i - 1) * dr, col + (i - 1) * dc))
+                yield Result.make(items, prov)
 
 
 def _join_val(item):
-    return attr.evolve(item, val=''.join(item.val))
+    return item.extend(''.join(item.val))
 
 
 def iter_strings(grid, len=(3, None), dirs=directions.all, wrap=False):
