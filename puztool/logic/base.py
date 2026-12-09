@@ -10,12 +10,13 @@ from z3.z3util import get_vars
 
 
 class NoSolution(ValueError):
-    '''Indicates a problem has no solution.'''
+    """Indicates a problem has no solution."""
+
     pass
 
 
 class MultipleSolutions(ValueError):
-    '''Indicates we found multiple solutions when we didn't expect to.'''
+    """Indicates we found multiple solutions when we didn't expect to."""
 
     def __init__(self, solns: t.List["Solution"]):
         super().__init__(solns)
@@ -37,9 +38,8 @@ class Solution:
         vals = [self.val(x()) for x in decls]
         return dict(sorted(zip(names, vals)))
 
-    def val(self, exp):
-        '''Evaluate a z3 ref to a python value based on this solution.
-         '''
+    def val(self, exp: z3.ExprRef):
+        """Evaluate a z3 ref to a python value based on this solution."""
         v = self.model.eval(exp)
         if z3.is_true(v):
             return True
@@ -54,7 +54,7 @@ class Solution:
 
         return z3.is_true(v)
 
-    @fy.cached_property
+    @property
     def vals(self):
         return np.vectorize(self.val)
 
@@ -84,23 +84,23 @@ class Solvable(abc.ABC):
         result.include(other)
         return result
 
-    def reify(self, soln):
-        '''Represent this solvable sensibly in this solution.
+    def reify(self, soln: Solution) -> Solution:
+        """Represent this solvable sensibly in this solution.
 
-        The default is just a dict of {varname:value} for all vars in this
-        solvable; subclasses should override if they have more interesting
-        structures.
-        '''
-        vs = self.uniques()
-        vals = soln.vals(vs)
-        return {str(v): val for (v, val) in zip(vs, vals)}
+        The default is just the solution itself; subclasses should override if
+        they have more interesting structures.
+        """
+        return soln
+        # vs = self.uniques()
+        # vals = soln.vals(vs)
+        # return {str(v): val for (v, val) in zip(vs, vals)}
 
 
 @attr.s(auto_attribs=True)
 class Problem(Solvable):
     constraints_: t.List[z3.ExprRef] = attr.ib(factory=list)
     uniques_: t.List[z3.ExprRef] = attr.ib(factory=list)
-    subprobs_: t.List[Solvable] = attr.ib(factory=list)
+    subprobs_: t.List[tuple[bool, Solvable]] = attr.ib(factory=list)
 
     def constraints(self):
         l = []
@@ -127,9 +127,13 @@ class Problem(Solvable):
         self.subprobs_.append((sig, item))
         return item
 
+    def solve(self, unique=True) -> Solution:
+        soln = solve(self, unique)
+        raise Exception("TODO")
+
 
 def negate(problem, model):
-    '''Make a constraint that model isn't the solution to problem.'''
+    """Make a constraint that model isn't the solution to problem."""
     return z3.Or(*[v != model.eval(v) for v in problem.uniques()])
 
 
@@ -148,12 +152,12 @@ def all_solns(problem, limit=10):
 
 
 def solve(problem, unique=True):
-    '''Solve a problem.
+    """Solve a problem.
 
     If unique is set (the default), this will check for a second solution and
     raise MultipleSolutions() if it finds one.
 
-    '''
+    """
     first = None
     for soln in all_solns(problem, 2):
         if not unique:

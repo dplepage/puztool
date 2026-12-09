@@ -4,7 +4,8 @@ from .grids import IntMatrix, _mk_grid
 from puztool.geom import as_shape, indices
 from .domain import IntDomain
 import funcy as fy
-
+import numpy as np
+from z3 import z3
 
 class Subtree(enum.IntEnum):
     O = 0
@@ -47,7 +48,7 @@ class Regions(Solvable):
             raise Exception()
         for r, c in np.ndindex(*self.shape):
             if self.complete:
-                pv = self.parents[r, v]
+                pv = self.parents[r, c]
                 yield pv != Subtree.O
 
         if self.complete:

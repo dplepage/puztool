@@ -2,7 +2,7 @@ import abc
 import attr
 import funcy as fy
 from z3 import z3
-
+from typing import Generator
 
 class Domain(abc.ABC):
     @abc.abstractmethod
@@ -11,7 +11,7 @@ class Domain(abc.ABC):
         raise NotImplementedError()
 
     @abc.abstractmethod
-    def cons(self, vs: list[z3.ExprRef]) -> list[z3.ExprRef]:
+    def cons(self, vs: list[z3.ExprRef]) -> Generator[z3.ExprRef]:
         '''Given vars from self.mk, return implied constraints on them.'''
         raise NotImplementedError()
 
@@ -29,7 +29,7 @@ class IntDomain(Domain):
         return z3.Int(name)
 
     @fy.collecting
-    def cons(self, vs: list[z3.ExprRef]) -> list[z3.ExprRef]:
+    def cons(self, vs: list[z3.ExprRef]) -> Generator[z3.ExprRef]:
         for var in vs:
             yield (var >= self.low) & (var <= self.high)
 
@@ -39,8 +39,8 @@ class BoolDomain(Domain):
     def mk(self, name):
         return z3.Bool(name)
 
-    def cons(self, vs):
-        return []
+    def cons(self, vs)->Generator[z3.ExprRef]:
+        yield from []
 
 
 @attr.s(auto_attribs=True)
@@ -52,6 +52,6 @@ class FixedIntDomain(Domain):
         return z3.Int(name)
 
     @fy.collecting
-    def cons(self, vs: list[z3.ExprRef]) -> list[z3.ExprRef]:
+    def cons(self, vs: list[z3.ExprRef]) -> Generator[z3.ExprRef]:
         for var in vs:
             yield z3.Or(*(var==item for item in self.items))

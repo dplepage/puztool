@@ -1,82 +1,11 @@
 import funcy as fy
-from .grids import as_shape, _mk_grid
+from .grids import _mk_grid
 from .base import Solvable
 from .domain import IntDomain, BoolDomain
-from puztool.geom import DIRS, Point
+from puztool.geom import EdgeIterator, as_shape
 import typing as t
 import numpy as np
 from z3 import z3
-
-
-class Edge(t.NamedTuple):
-    start: Point
-    end: Point
-    left: Point
-    right: Point
-    val: z3.ArithRef
-
-    def sym(self):
-        return Edge(
-            start=self.end,
-            end=self.start,
-            left=self.right,
-            right=self.left,
-            val=self.val)
-
-
-class EdgeIterator:
-    def __init__(self, v, h):
-        self.v = v
-        self.h = h
-        rows, cols = self.h.shape
-        self.shape = (rows-1, cols)
-
-    def __getitem__(self, coords):
-        r, c = coords
-        return dict(n=self.h[r, c], s=self.h[r + 1, c],
-                    w=self.v[r, c], e=self.v[r, c + 1])
-
-    def corner(self, coords: Point):
-        p = Point.as_point(coords)
-
-        def get(m, p: Point):
-            return m[p] if p.is_in(m) else None
-        edges = dict(n=get(self.v, p - (1, 0)),
-                     s=get(self.v, p),
-                     w=get(self.h, p - (0, 1)),
-                     e=get(self.h, p))
-        return {k: v for (k, v) in edges.items() if v is not None}
-
-    def iter_corners(self):
-        rows, cols = self.h.shape
-        cols += 1
-        for r, c in np.ndindex(rows, cols):
-            yield Point(r, c), self.corner((r, c))
-
-    def iter_edges(self, ext=True, sym=False):
-        rows, cols = self.shape
-        # horizontal edges
-        for r, c in np.ndindex(rows + 1, cols):
-            if c not in (0, cols - 1) or ext:
-                e = Edge(start=Point(r, c),
-                         end=Point(r, c + 1),
-                         left=Point(r - 1, c),
-                         right=Point(r, c),
-                         val=self.h[r, c])
-                yield e
-                if sym:
-                    yield e.sym()
-        # vertical edges
-        for r, c in np.ndindex(rows, cols + 1):
-            if r not in (0, rows - 1) or ext:
-                e = Edge(start=Point(r, c),
-                         end=Point(r + 1, c),
-                         left=Point(r, c),
-                         right=Point(r, c - 1),
-                         val=self.v[r, c])
-                yield e
-                if sym:
-                    yield e.sym()
 
 
 class EdgeSet(EdgeIterator, Solvable):
@@ -100,6 +29,7 @@ class EdgeSet(EdgeIterator, Solvable):
         self.domain = domain
         self.shape = (rows, cols)
         self.loop = loop
+        self.regions = True
         self.single_loop = single_loop
         self.loop_index = None
         if single_loop:
@@ -116,10 +46,19 @@ class EdgeSet(EdgeIterator, Solvable):
     def constraints(self):
         yield from self.domain.cons(self.v.flat)
         yield from self.domain.cons(self.h.flat)
+        if self.regions:
+            yield from self._region_cons()
         if self.loop:
             yield from self._loop_cons()
         if self.single_loop:
             yield from self._single_loop_cons()
+
+    @fy.collecting
+    def _region_cons(self):
+        # Corners cannot have only one edge
+        for point, c in self.iter_corners():
+            vars = tuple([(v, 1) for v in c.values()])
+            yield ~z3.PbEq(vars, 1)
 
     @fy.collecting
     def _loop_cons(self):

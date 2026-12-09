@@ -13,6 +13,18 @@ from .domain import Domain
 
 
 @attr.s(auto_attribs=True)
+class VarBundle:
+    lookup: "VarLookup"
+    first: str
+
+    def __getattr__(self, attr):
+        return self[attr]
+
+    def __getitem__(self, item):
+        return self.lookup[self.first, item]
+
+
+@attr.s(auto_attribs=True)
 class VarLookup:
     '''Helper for indexing.
 
@@ -41,7 +53,7 @@ class VarLookup:
         if isinstance(tup, str) and '/' in tup:
             tup = tup.split('/')
         if isinstance(tup, str):
-            return lambda s: self[tup, s]
+            return VarBundle(self, tup)
         a, b = tup
         if a in self.prob.xcats:
             # e.g. vars['size', 'yellow']
@@ -133,7 +145,7 @@ class Unique(Domain):
         return self.domain.mk(name)
 
     @fn.collecting
-    def cons(self, vs: list[z3.ExprRef]) -> list[z3.ExprRef]:
+    def cons(self, vs: list[z3.ExprRef]) -> t.Generator[z3.ExprRef]:
         yield from self.domain.cons(vs)
         for x, y in combos(vs, 2):
             yield x != y
@@ -295,4 +307,7 @@ class CatProblem(CatGrid, Solvable):
         return z3.And(x)
 
     def exclude(self, *vals, **cats):
-        self.add(self.mk_exclude(*vals, **cats))
+        if not cats:
+            super().exclude(*vals)
+        else:
+            self.add(self.mk_exclude(*vals, **cats))

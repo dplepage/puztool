@@ -125,8 +125,10 @@ class CatMan:
     def num_items(self):
         return len(self.catmap[self.categories[0]])
 
-    def domain(self, cat):
-        return self.catmap[cat]
+    def domain(self, cat, exclude=None):
+        if exclude is None:
+            return list(self.catmap[cat])
+        return [info for info in self.catmap[cat] if info.val != exclude]
 
     @property
     def all_domains(self):
